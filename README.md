@@ -4,6 +4,7 @@ A Python-based CLI tool to split large SQL Server 2008 R2 export files into smal
 
 ## Features
 
+- **Automatic Encoding Detection**: Detects UTF-16, UTF-8, Latin-1 automatically via BOM and heuristics
 - **Memory Efficient**: Streams files line-by-line, handles 1GB+ files without loading entire file into memory
 - **Statement Integrity**: Preserves complete SQL statements, never splits at GO boundaries
 - **Context-Aware Parsing**: Correctly identifies GO statements while accounting for:
@@ -54,8 +55,8 @@ Options:
 
   -o, --output-dir DIR     Output directory (default: same as input file)
 
-  --encoding ENCODING      File encoding (default: utf-8)
-                           Try 'latin-1' or 'cp1252' if utf-8 fails
+  --encoding ENCODING      File encoding (default: auto-detect)
+                           Override with utf-8, utf-16, latin-1, cp1252, etc.
 
   --dry-run                Preview split without creating files
 
@@ -81,9 +82,9 @@ python sql_splitter.py database_export.sql -o ./cloudbeaver_uploads/
 python sql_splitter.py database_export.sql --dry-run
 ```
 
-**Verbose output with different encoding:**
+**Verbose output with auto-detected encoding:**
 ```bash
-python sql_splitter.py database_export.sql -v --encoding latin-1
+python sql_splitter.py database_export.sql -v
 ```
 
 **Full example with all options:**
@@ -128,6 +129,7 @@ SQL File Splitter
 
 Input: database_export.sql (1.2 GB)
 Target: 10.0 MB per file
+Encoding: utf-16-le (auto-detected)
 
 Created: database_export_001.sql (9.8 MB)
 Created: database_export_002.sql (9.9 MB)
@@ -203,18 +205,17 @@ The tool uses a state machine to correctly identify GO batch separators:
 
 ### Encoding Errors
 
-If you encounter encoding errors:
-
-```
-Error: Encoding issue - 'utf-8' codec can't decode byte...
-```
-
-Try different encodings:
+The tool automatically detects file encoding (UTF-16, UTF-8, Latin-1, etc.) by checking the BOM and trying common encodings. In rare cases where auto-detection fails, you can manually specify the encoding:
 
 ```bash
 python sql_splitter.py database_export.sql --encoding latin-1
 # or
 python sql_splitter.py database_export.sql --encoding cp1252
+```
+
+When verbose mode is enabled (`-v`), the detected encoding is displayed:
+```
+Encoding: utf-16-le (auto-detected)
 ```
 
 ### Insufficient Disk Space

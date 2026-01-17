@@ -11,6 +11,55 @@ from pathlib import Path
 from sql_parser import stream_batches
 
 
+def detect_encoding(file_path, sample_size=8192):
+    """
+    Automatically detect file encoding by checking BOM and trying common encodings.
+
+    Args:
+        file_path: Path to the file
+        sample_size: Number of bytes to read for detection (default: 8KB)
+
+    Returns:
+        str: Detected encoding name
+    """
+    file_path = Path(file_path)
+
+    # Read raw bytes for BOM detection
+    with open(file_path, 'rb') as f:
+        raw_bytes = f.read(min(sample_size, file_path.stat().st_size))
+
+    # Check for BOM (Byte Order Mark)
+    if raw_bytes.startswith(b'\xff\xfe'):
+        return 'utf-16-le'
+    elif raw_bytes.startswith(b'\xfe\xff'):
+        return 'utf-16-be'
+    elif raw_bytes.startswith(b'\xef\xbb\xbf'):
+        return 'utf-8-sig'  # UTF-8 with BOM
+    elif raw_bytes.startswith(b'\xff\xfe\x00\x00'):
+        return 'utf-32-le'
+    elif raw_bytes.startswith(b'\x00\x00\xfe\xff'):
+        return 'utf-32-be'
+
+    # Try common encodings in order of likelihood for SQL files
+    encodings_to_try = [
+        'utf-8',
+        'utf-16',  # Will auto-detect LE/BE
+        'latin-1',
+        'cp1252',  # Windows-1252
+        'iso-8859-1',
+    ]
+
+    for encoding in encodings_to_try:
+        try:
+            raw_bytes.decode(encoding)
+            return encoding
+        except (UnicodeDecodeError, LookupError):
+            continue
+
+    # Fallback to latin-1 (it accepts all byte values)
+    return 'latin-1'
+
+
 def parse_size(size_str):
     """
     Parse size string like '10M', '5MB', '1G' into bytes.
@@ -62,7 +111,7 @@ class SQLFileSplitter:
     """
 
     def __init__(self, input_file, max_size='10M', output_dir=None,
-                 encoding='utf-8', dry_run=False, verbose=False):
+                 encoding=None, dry_run=False, verbose=False):
         """
         Initialize the SQL file splitter.
 
@@ -70,16 +119,23 @@ class SQLFileSplitter:
             input_file: Path to input SQL file
             max_size: Maximum size per output file (default: '10M')
             output_dir: Output directory (default: same as input file)
-            encoding: File encoding (default: 'utf-8')
+            encoding: File encoding (default: auto-detect)
             dry_run: If True, preview without creating files
             verbose: If True, show detailed progress
         """
         self.input_file = Path(input_file)
         self.max_size_bytes = parse_size(max_size) if isinstance(max_size, str) else max_size
         self.output_dir = Path(output_dir) if output_dir else self.input_file.parent
-        self.encoding = encoding
         self.dry_run = dry_run
         self.verbose = verbose
+
+        # Auto-detect encoding if not specified
+        if encoding is None:
+            self.encoding = detect_encoding(self.input_file)
+            self.encoding_detected = True
+        else:
+            self.encoding = encoding
+            self.encoding_detected = False
 
         # Statistics
         self.file_count = 0
@@ -147,6 +203,10 @@ class SQLFileSplitter:
             input_size = self.input_file.stat().st_size
             print(f"Input: {self.input_file.name} ({format_size(input_size)})")
             print(f"Target: {format_size(self.max_size_bytes)} per file")
+            if self.encoding_detected:
+                print(f"Encoding: {self.encoding} (auto-detected)")
+            else:
+                print(f"Encoding: {self.encoding}")
             print()
 
         current_chunk = []
@@ -266,7 +326,7 @@ class SQLFileSplitter:
 
 
 def split_sql_file(input_file, max_size='10M', output_dir=None,
-                   encoding='utf-8', dry_run=False, verbose=False):
+                   encoding=None, dry_run=False, verbose=False):
     """
     Convenience function to split a SQL file.
 
@@ -274,7 +334,7 @@ def split_sql_file(input_file, max_size='10M', output_dir=None,
         input_file: Path to input SQL file
         max_size: Maximum size per output file (default: '10M')
         output_dir: Output directory (default: same as input file)
-        encoding: File encoding (default: 'utf-8')
+        encoding: File encoding (default: auto-detect)
         dry_run: If True, preview without creating files
         verbose: If True, show detailed progress
 

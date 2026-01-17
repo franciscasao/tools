@@ -47,8 +47,8 @@ Size format: Use K, M, or G suffix (e.g., 10M, 5MB, 1G, 500K)
 
     parser.add_argument(
         '--encoding',
-        default='utf-8',
-        help='File encoding (default: utf-8)'
+        default=None,
+        help='File encoding (default: auto-detect). Override with utf-8, utf-16, latin-1, etc.'
     )
 
     parser.add_argument(
