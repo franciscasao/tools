@@ -1,0 +1,11 @@
+# SQL File Splitter - Python Dependencies
+#
+# This tool uses only Python standard library modules.
+# No external dependencies are required.
+#
+# Python version: 3.6+
+#
+# Optional dependencies for enhanced UX (uncomment if desired):
+# tqdm>=4.65.0        # Progress bars
+# click>=8.1.0        # Better CLI interface
+# colorama>=0.4.6     # Colored terminal output
