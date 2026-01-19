@@ -22,8 +22,12 @@ def main():
 Examples:
   %(prog)s database_export.sql
   %(prog)s database_export.sql -s 10M -o ./split_files/
+  %(prog)s database_export.sql --strip-go  # For CloudBeaver (removes GO statements)
   %(prog)s database_export.sql --dry-run
   %(prog)s database_export.sql -s 5MB --encoding latin-1
+
+Note: Input encoding is auto-detected. Output files are UTF-8 by default.
+      Use --strip-go when uploading to CloudBeaver (GO statements cause errors).
 
 Size format: Use K, M, or G suffix (e.g., 10M, 5MB, 1G, 500K)
         """
@@ -48,7 +52,19 @@ Size format: Use K, M, or G suffix (e.g., 10M, 5MB, 1G, 500K)
     parser.add_argument(
         '--encoding',
         default=None,
-        help='File encoding (default: auto-detect). Override with utf-8, utf-16, latin-1, etc.'
+        help='Input file encoding (default: auto-detect). Override with utf-8, utf-16, latin-1, etc.'
+    )
+
+    parser.add_argument(
+        '--output-encoding',
+        default='utf-8',
+        help='Output file encoding (default: utf-8)'
+    )
+
+    parser.add_argument(
+        '--strip-go',
+        action='store_true',
+        help='Remove GO statements from output files (required for CloudBeaver)'
     )
 
     parser.add_argument(
@@ -84,6 +100,8 @@ Size format: Use K, M, or G suffix (e.g., 10M, 5MB, 1G, 500K)
             max_size=args.max_size,
             output_dir=args.output_dir,
             encoding=args.encoding,
+            output_encoding=args.output_encoding,
+            strip_go=args.strip_go,
             dry_run=args.dry_run,
             verbose=args.verbose
         )

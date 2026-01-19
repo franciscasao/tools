@@ -6,6 +6,7 @@ while maintaining SQL statement integrity.
 """
 
 import os
+import re
 from datetime import datetime
 from pathlib import Path
 from sql_parser import stream_batches
@@ -111,7 +112,8 @@ class SQLFileSplitter:
     """
 
     def __init__(self, input_file, max_size='10M', output_dir=None,
-                 encoding=None, dry_run=False, verbose=False):
+                 encoding=None, output_encoding='utf-8', strip_go=False,
+                 dry_run=False, verbose=False):
         """
         Initialize the SQL file splitter.
 
@@ -119,7 +121,9 @@ class SQLFileSplitter:
             input_file: Path to input SQL file
             max_size: Maximum size per output file (default: '10M')
             output_dir: Output directory (default: same as input file)
-            encoding: File encoding (default: auto-detect)
+            encoding: Input file encoding (default: auto-detect)
+            output_encoding: Output file encoding (default: utf-8)
+            strip_go: If True, remove GO statements from output (default: False)
             dry_run: If True, preview without creating files
             verbose: If True, show detailed progress
         """
@@ -128,14 +132,17 @@ class SQLFileSplitter:
         self.output_dir = Path(output_dir) if output_dir else self.input_file.parent
         self.dry_run = dry_run
         self.verbose = verbose
+        self.strip_go = strip_go
 
-        # Auto-detect encoding if not specified
+        # Auto-detect input encoding if not specified
         if encoding is None:
-            self.encoding = detect_encoding(self.input_file)
+            self.input_encoding = detect_encoding(self.input_file)
             self.encoding_detected = True
         else:
-            self.encoding = encoding
+            self.input_encoding = encoding
             self.encoding_detected = False
+
+        self.output_encoding = output_encoding
 
         # Statistics
         self.file_count = 0
@@ -176,6 +183,7 @@ class SQLFileSplitter:
 -- Original: {original_name}
 -- Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
 -- Max size: {format_size(self.max_size_bytes)}
+-- Output encoding: {self.output_encoding}
 
 """
         return header
@@ -204,17 +212,20 @@ class SQLFileSplitter:
             print(f"Input: {self.input_file.name} ({format_size(input_size)})")
             print(f"Target: {format_size(self.max_size_bytes)} per file")
             if self.encoding_detected:
-                print(f"Encoding: {self.encoding} (auto-detected)")
+                print(f"Input encoding: {self.input_encoding} (auto-detected)")
             else:
-                print(f"Encoding: {self.encoding}")
+                print(f"Input encoding: {self.input_encoding}")
+            print(f"Output encoding: {self.output_encoding}")
+            if self.input_encoding != self.output_encoding:
+                print(f"Converting {self.input_encoding} → {self.output_encoding}")
             print()
 
         current_chunk = []
         current_size = 0
         self.file_count = 0
 
-        for batch_content, batch_num, warnings in stream_batches(self.input_file, self.encoding):
-            batch_size = len(batch_content.encode(self.encoding))
+        for batch_content, batch_num, warnings in stream_batches(self.input_file, self.input_encoding):
+            batch_size = len(batch_content.encode(self.output_encoding))
             self.total_batches = batch_num
 
             # Track warnings
@@ -247,6 +258,20 @@ class SQLFileSplitter:
 
         return self._get_statistics()
 
+    def _strip_go_from_batch(self, batch):
+        """
+        Remove GO statements from a batch string.
+
+        Args:
+            batch: SQL batch string
+
+        Returns:
+            str: Batch with GO statements removed
+        """
+        # Pattern for GO statement: case-insensitive, on its own line, optional count
+        go_pattern = re.compile(r'^\s*GO\s*(\d+)?\s*$', re.IGNORECASE | re.MULTILINE)
+        return go_pattern.sub('', batch)
+
     def _write_chunk(self, batches, size):
         """
         Write a chunk of batches to an output file.
@@ -265,7 +290,7 @@ class SQLFileSplitter:
 
         output_file = self._generate_output_filename(self.file_count)
 
-        with open(output_file, 'w', encoding=self.encoding) as f:
+        with open(output_file, 'w', encoding=self.output_encoding) as f:
             # Write header
             header = self._create_file_header(
                 self.file_count,
@@ -276,6 +301,8 @@ class SQLFileSplitter:
 
             # Write batches
             for batch in batches:
+                if self.strip_go:
+                    batch = self._strip_go_from_batch(batch)
                 f.write(batch)
 
         if self.verbose:
@@ -326,7 +353,8 @@ class SQLFileSplitter:
 
 
 def split_sql_file(input_file, max_size='10M', output_dir=None,
-                   encoding=None, dry_run=False, verbose=False):
+                   encoding=None, output_encoding='utf-8', strip_go=False,
+                   dry_run=False, verbose=False):
     """
     Convenience function to split a SQL file.
 
@@ -334,7 +362,9 @@ def split_sql_file(input_file, max_size='10M', output_dir=None,
         input_file: Path to input SQL file
         max_size: Maximum size per output file (default: '10M')
         output_dir: Output directory (default: same as input file)
-        encoding: File encoding (default: auto-detect)
+        encoding: Input file encoding (default: auto-detect)
+        output_encoding: Output file encoding (default: utf-8)
+        strip_go: If True, remove GO statements from output (default: False)
         dry_run: If True, preview without creating files
         verbose: If True, show detailed progress
 
@@ -346,6 +376,8 @@ def split_sql_file(input_file, max_size='10M', output_dir=None,
         max_size=max_size,
         output_dir=output_dir,
         encoding=encoding,
+        output_encoding=output_encoding,
+        strip_go=strip_go,
         dry_run=dry_run,
         verbose=verbose
     )

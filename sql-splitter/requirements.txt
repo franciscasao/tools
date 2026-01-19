@@ -1,0 +1,16 @@
+# SQL File Splitter - Python Dependencies
+#
+# Core splitting functionality uses only Python standard library.
+# No external dependencies required for sql_splitter.py
+#
+# Python version: 3.6+
+#
+# Optional dependencies:
+#
+# For automated SQL execution (sql_executor.py):
+# pyodbc>=4.0.0       # SQL Server database driver (requires ODBC Driver 17)
+#
+# For enhanced UX (uncomment if desired):
+# tqdm>=4.65.0        # Progress bars
+# click>=8.1.0        # Better CLI interface
+# colorama>=0.4.6     # Colored terminal output
