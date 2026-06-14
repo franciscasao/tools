@@ -1,0 +1,6 @@
+*.db
+*.csv
+.scraper_progress.json
+__pycache__/
+venv/
+.env
